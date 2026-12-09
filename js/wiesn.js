@@ -626,10 +626,11 @@ function makeCarouselColumn() {
   });
 }
 // The striped roof: a cone down to the rim, with a scalloped valance.
-// Rim centre 56 above the ground, rx 52, ry 14.
-function makeCarouselRoof() {
+// Rim centre 56 above the ground, rx 52, ry 14. cols: the roof stripes,
+// val: the valance.
+function makeCarouselRoof(cols = ['#e5484d', '#fbf6ee'], val = ['#ffd35a', '#4a8ad0']) {
   return sprite(108, 64, 54, 96, g => {
-    const cx = 54, rimY = 40, peak = 8, rx = 52, ry = 14, cols = ['#e5484d', '#fbf6ee'], val = ['#ffd35a', '#4a8ad0'];
+    const cx = 54, rimY = 40, peak = 8, rx = 52, ry = 14;
     for (let y = peak; y <= rimY + ry; y++) for (let x = 0; x < 108; x++) {
       const dx = x - cx;
       let hw;
@@ -653,9 +654,10 @@ function makeCarouselRoof() {
 
 // Six horses go round; other children ride some of them. Now and then it
 // goes round on its own. Ⓐ: Lina gets on a free horse and it plays her a
-// tune (if it's already turning, she gets on at the next stop).
-function carousel(cx, cy, riders) {
-  const base = makeCarouselBase(), column = makeCarouselColumn(), roof = makeCarouselRoof();
+// tune (if it's already turning, she gets on at the next stop). opt.roof:
+// the roof's colours, opt.tune: what the organ plays.
+function carousel(cx, cy, riders, opt = {}) {
+  const base = makeCarouselBase(), column = makeCarouselColumn(), roof = makeCarouselRoof(...(opt.roof || []));
   const looks = [['#f4efe6', '#d9a55a', '#e5484d'], ['#f7c6d6', '#b0502a', '#4a8ad0'], ['#bfe0f5', '#8a6ad8', '#ffd35a'],
     ['#f6e2b0', '#e5484d', '#4fb35a'], ['#e0d4f0', '#5a3422', '#f28bb0'], ['#f4efe6', '#4a8ad0', '#c86ad8']];
   const horses = looks.map(([c, m, s], i) => { const h = makeHorse(c, m, s); return { spr: { right: h, left: mirrorSprite(h) }, rider: riders[i] || null }; });
@@ -671,7 +673,7 @@ function carousel(cx, cy, riders) {
       horses.forEach((h, i) => { const s = Math.sin(this.rot + i * TAU / 6); if (!h.rider && s > bs) { bs = s; best = i; } });
       this.lina = best; Pl.ride = { obj: this }; Pl.vx = Pl.vy = 0;
       Sound.boing(); burst(this.x, cy - 30, 'star', 3);
-      this.start(Math.max(9, Sound.organ()));
+      this.start(Math.max(9, opt.tune ? opt.tune() : Sound.organ()));
     },
     getOff() {
       const a = this.rot + this.lina * TAU / 6;

@@ -40,6 +40,16 @@ heart at the Lebkuchen stand and Lina wears it round her neck. Sit down at a bee
 waitress brings a Maß and a Brezn (press Ⓐ for a sip or a bite; the first sip is a "Prost!"
 with the whole table). Ride the carousel or go round once on the Ferris wheel. Grown-ups in
 Lederhosen and Dirndl stroll about, and now and then the beer garden sways along to the band.
+Walk down the side street through the WEIHNACHTSMARKT gate to the Christmas market. It's evening
+there and the lights are on. Buy roasted chestnuts, a chocolate fruit skewer or chips at the huts
+and Lina eats them bite by bite, get a gingerbread heart, ride the carousel (it plays "O Tannenbaum"),
+or get into the little train at the station and go round twice. Children skate on the ice rink; step
+onto the ice and Lina glides about too. Touch the big Christmas tree and its lights put on a show.
+
+In December and January it's winter: snow falls, the grass, roofs and trees are white, and Lina,
+her bike, the cat and everyone else leave tracks in the snow that slowly fill in again. On the 1st of
+February the snow is gone by itself, and next December it comes back. Add `?season=winter` or
+`?season=summer` to the address to see either one on any day.
 
 ## iPhone and iPad
 
@@ -58,6 +68,8 @@ The icons in `icons/` are drawn from the game's own sprites. Run
 - `js/scenes.js`: the street, the crossroads, the park and the three house interiors
 - `js/kita.js`: the kindergarten: the building, its rooms and garden, and the other children
 - `js/wiesn.js`: the Oktoberfest: the gate, beer tent and tables, carousel, Ferris wheel, gingerbread stand and the grown-ups in Tracht
+- `js/snow.js`: winter: when it snows, the snow blanket, snow on roofs and trees, footprints and tyre tracks, falling flakes
+- `js/xmas.js`: the Christmas market: the gate, food huts, Christmas tree, ice rink and skaters, the little train and grown-ups in winter coats
 - `js/main.js`: game loop, movement, bike, camera, lighting
 - `js/audio.js` / `js/input.js`: synthesized sounds, keyboard, gamepad and touch
 - `sounds/`: the few recorded sounds (Lina's "yay")

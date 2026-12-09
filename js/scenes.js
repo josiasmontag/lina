@@ -358,6 +358,7 @@ function buildOutdoor() {
   buildCrossroads(sc, add, lamp);
   buildKitaOutside(sc, add);
   buildWiesnGate(sc, add);
+  buildXmasGate(sc, add);
   return sc;
 }
 
@@ -441,7 +442,7 @@ function buildPlayground2(sc, add, tree, reserved, bench) {
       if (Math.floor(s.t / 0.4) > n && n < s.scoops.length) { Sound.pop(); burst(this.x - 3, this.y - 22, 'dust', 2); }
       if (s.t >= 0.4 * s.scoops.length + 0.5) {
         this.serving = null;
-        Pl.ice = { scoops: s.scoops, t: 30 };
+        giveIce(s.scoops, 30);
         Sound.sparkle(); burst(Pl.x, Pl.y - 30, 'star', 4); burst(Pl.x, Pl.y - 30, 'heart', 2);
       }
     },
@@ -597,7 +598,7 @@ function buildCrossroads(sc, add, lamp) {
       sv.t += dt;
       if (sv.t >= 1.6 && !sv.given) {
         sv.given = true;
-        Pl.ice = { scoops: sv.scoops, t: 40 };
+        giveIce(sv.scoops, 40);
         Sound.yay();
         burst(Pl.x, Pl.y - 30, 'heart', 4); burst(Pl.x, Pl.y - 30, 'confetti', 16);
       }

@@ -224,12 +224,15 @@ const Sound = (() => {
   function newSection() {
     const types = mood === 'out' ? ['full', 'full', 'melody', 'soft', 'bouncy', 'bouncy', 'call']
       : mood === 'fest' ? ['full', 'bouncy', 'bouncy', 'call']
+      : mood === 'xmas' ? ['full', 'melody', 'bouncy', 'soft', 'call']
       : ['melody', 'soft', 'soft', 'call', 'melody'];
     const prev = section && section.type;
     let type = rnd(types);
     if (type === prev && Math.random() < 0.6) type = rnd(types);
     section = mood === 'fest'
       ? { type, instr: rnd(['brass', 'brass', 'box', 'flute']), arp: false, bars: rnd([8, 12, 16]) }
+      : mood === 'xmas'
+      ? { type, instr: rnd(['bell', 'bell', 'box', 'flute', 'marimba']), arp: Math.random() < 0.8, bars: rnd([8, 12, 16]) }
       : { type, instr: rnd(INSTR), arp: Math.random() < 0.65, bars: rnd([8, 8, 12, 16]) };
     if (Math.random() < 0.4) key = rnd([0, 2, -3, 5, -2, -5, 3]);
     prog = rnd(PROGS);
@@ -270,7 +273,7 @@ const Sound = (() => {
     if (name === 'brass') { tone(f, dur + 0.1, { type: 'sawtooth', vol: 0.016, attack: 0.04, pad: true, dest: d, t }); tone(f, dur + 0.2, { type: 'triangle', vol: 0.06, attack: 0.03, dest: d, t }); }
   }
 
-  const BPM = { out: 100, in: 82, fest: 116 };
+  const BPM = { out: 100, in: 82, fest: 116, xmas: 92 };
   function playStep(t) {
     const e = 60 / BPM[mood] / 2;
     if (step === 0 && moodChanged) { moodChanged = false; bar = 0; section = null; }
@@ -307,6 +310,11 @@ const Sound = (() => {
       noise(0.04, { vol: step % 2 ? 0.012 : 0.022, freq: 7000, q: 1.5, type: 'highpass', dest: d, t: h });
       if (step === 0 || (type === 'bouncy' && step === 4)) tone(95, 0.2, { vol: 0.12, slide: 0.5, dest: d, t });
     }
+    // sleigh bells at the Christmas market
+    if (mood === 'xmas' && type !== 'soft' && (step % 2 === 1 || (type === 'bouncy' && Math.random() < 0.5))) {
+      noise(0.07, { vol: step % 4 === 3 ? 0.02 : 0.012, freq: 8500, q: 3, dest: d, t: h });
+      tone(3400 + Math.random() * 900, 0.06, { vol: 0.004, dest: d, t: h });
+    }
     step++;
     if (step === 8) { step = 0; bar++; secBars++; if (bar === 4) bar = 0; }
     nextT += e;
@@ -334,6 +342,30 @@ const Sound = (() => {
     return total;
   }
 
+  // A tune as an oom-pa-pa waltz on a fairground organ: melody [midi, beats],
+  // one chord letter per bar of three beats, starting after `pickup` beats.
+  // Returns its length in seconds.
+  function waltz(tune, chords, pickup, bpm = 138) {
+    if (!ac) return 0;
+    const m = x => 440 * Math.pow(2, (x - 69) / 12), b = 60 / bpm, t0 = ac.currentTime + 0.1;
+    let t = t0;
+    for (const [n, beats] of tune) {
+      const f = m(n);
+      tone(f, beats * b + 0.1, { type: 'triangle', vol: 0.11, vibrato: 0.012, t });
+      tone(f * 2, beats * b, { type: 'square', vol: 0.012, t });
+      tone(f * 4, 0.06, { vol: 0.012, t });
+      t += beats * b;
+    }
+    const CH = { C: [48, [60, 64, 67]], G: [43, [59, 62, 65]], F: [41, [60, 65, 69]] };
+    [...chords].forEach((c, bar) => {
+      const tb = t0 + (pickup + bar * 3) * b, [bass, ch] = CH[c];
+      tone(m(bass), b * 0.9, { type: 'triangle', vol: 0.12, t: tb });
+      for (const k of [1, 2]) for (const n of ch) tone(m(n), b * 0.4, { type: 'square', vol: 0.008, t: tb + k * b });
+    });
+    duck(t - t0 + 1.2);
+    return t - t0;
+  }
+
   const N = { C4: 262, D4: 294, E4: 330, F4: 349, G4: 392, A4: 440, B4: 494, C5: 523, D5: 587, E5: 659, F5: 698, G5: 784, A5: 880, B5: 988, C6: 1047 };
 
   return {
@@ -343,6 +375,8 @@ const Sound = (() => {
       else if (surface === 'wood') noise(0.05, { vol: 0.07, freq: 500 + Math.random() * 200, q: 3 });
       else if (surface === 'tile') noise(0.04, { vol: 0.06, freq: 1700 + Math.random() * 400, q: 4 });
       else if (surface === 'sand') noise(0.09, { vol: 0.06, freq: 600 + Math.random() * 300, q: 0.6 });
+      else if (surface === 'snow') { noise(0.11, { vol: 0.08, freq: 1300 + Math.random() * 500, q: 0.5 }); noise(0.06, { vol: 0.025, freq: 4200, q: 1, delay: 0.02 }); }
+      else if (surface === 'ice') noise(0.16, { vol: 0.03, freq: 5200 + Math.random() * 800, q: 2 });
       else noise(0.05, { vol: 0.04, freq: 800 + Math.random() * 300, q: 2 });
     },
     bell() {
@@ -435,26 +469,25 @@ const Sound = (() => {
     // "Ach du lieber Augustin" as an oom-pa-pa waltz on a fairground organ;
     // returns its length in seconds
     organ() {
-      if (!ac) return 0;
-      const m = x => 440 * Math.pow(2, (x - 69) / 12), b = 60 / 138, t0 = ac.currentTime + 0.1;
-      const tune = [[67, .75], [69, .25], [67, 1], [65, 1], [64, 1], [60, 1], [60, 1], [62, 1], [55, 1], [55, 1], [64, 1], [60, 1], [60, 1],
-        [67, .75], [69, .25], [67, 1], [65, 1], [64, 1], [60, 1], [60, 1], [62, 1], [55, 1], [59, 1], [60, 3]];
-      let t = t0;
-      for (const [n, beats] of tune) {
-        const f = m(n);
-        tone(f, beats * b + 0.1, { type: 'triangle', vol: 0.11, vibrato: 0.012, t });
-        tone(f * 2, beats * b, { type: 'square', vol: 0.012, t });
-        tone(f * 4, 0.06, { vol: 0.012, t });
-        t += beats * b;
-      }
-      [48, 48, 43, 48, 48, 48, 43, 48].forEach((bass, bar) => {
-        const tb = t0 + bar * 3 * b, ch = bass === 43 ? [59, 62, 65] : [60, 64, 67];
-        tone(m(bass), b * 0.9, { type: 'triangle', vol: 0.12, t: tb });
-        for (const k of [1, 2]) for (const c of ch) tone(m(c), b * 0.4, { type: 'square', vol: 0.008, t: tb + k * b });
-      });
-      duck(t - t0 + 1.2);
-      return t - t0;
+      return waltz([[67, .75], [69, .25], [67, 1], [65, 1], [64, 1], [60, 1], [60, 1], [62, 1], [55, 1], [55, 1], [64, 1], [60, 1], [60, 1],
+        [67, .75], [69, .25], [67, 1], [65, 1], [64, 1], [60, 1], [60, 1], [62, 1], [55, 1], [59, 1], [60, 3]], 'CCGCCCGC', 0);
     },
+    // "O Tannenbaum" on the Christmas market's carousel organ
+    tannenbaum() {
+      const line = [[72, .75], [72, .25], [72, 1.5], [74, .5], [76, .75], [76, .25], [76, 1.5], [76, .5], [74, .5], [76, .5], [77, 1], [71, 1]];
+      return waltz([[67, 1], ...line, [74, 1], [72, 1], [67, 1], ...line, [74, 1], [72, 2]], 'CCGCCCGC', 1, 126);
+    },
+    // the little train: a toot on its whistle, and the chuff of the engine
+    whistle() {
+      for (const [d, len] of [[0, 0.22], [0.3, 0.5]]) {
+        tone(740, len, { type: 'triangle', vol: 0.09, attack: 0.03, pad: true, delay: d, vibrato: 0.004 });
+        tone(932, len, { type: 'triangle', vol: 0.06, attack: 0.03, pad: true, delay: d });
+        noise(len, { vol: 0.02, freq: 2400, q: 1.5, delay: d });
+      }
+    },
+    chuff(vol) { noise(0.12, { vol, freq: 900 + Math.random() * 300, q: 0.7 }); },
+    // blades scraping over the ice
+    skate(vol = 0.04) { noise(0.25, { vol, freq: 5500 + Math.random() * 1500, q: 1.5 }); },
     setMood(m) { if (m !== mood) { mood = m; moodChanged = true; } },
     hold(on) { hold = on; if (ac) updateGain(); },
     toggleMusic() { musicOn = !musicOn; if (ac) updateGain(); return musicOn; },

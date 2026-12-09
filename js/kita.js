@@ -93,8 +93,11 @@ function makePerson(S, x, y, o = {}) {
         moveActor(this, dx / d * 28 * dt, dy / d * 28 * dt, 4, true);
         const m = Math.hypot(this.x - ox, this.y - oy);
         if (m < 0.01) { this.state = 'idle'; this.t = 0.5 + Math.random(); return; }
+        const f0 = Math.floor(this.dist / 7) % 4;
         this.dist += m; this.moving = true;
         this.dir = faceTo(this, this.tx, this.ty);
+        const f1 = Math.floor(this.dist / 7) % 4;
+        if (f1 !== f0 && snowAt(G.scene, this.x, this.y)) snowStep(G.scene, this.x, this.y, this.dir, f1 % 2 ? -1 : 1, h > 32);
         return;
       }
       // idle: look at Lina when she comes close, otherwise look around
@@ -172,6 +175,7 @@ function makeKita() {
       for (let x = (row % 2) * 4; x < CW; x += 8) R(g, x, y + 1, 1, 3, rd);
       for (let i = 0; i < CW / 9; i++) R(g, r() * CW | 0, y + 1, 3, 2, r() < 0.5 ? shade(rb, 0.08) : shade(rb, -0.1));
     }
+    if (WINTER) snowRoof(g, r, 0, roofTop, CW, wallTop - 2, rb);
     R(g, 0, roofTop - 4, CW, 5, rd); R(g, 0, roofTop - 4, CW, 1, rl);
     for (let x = 2; x < CW; x += 6) P(g, x, roofTop - 2, rdd);
     R(g, 0, roofTop - 4, 2, wallTop - roofTop + 4, rl); R(g, CW - 2, roofTop - 4, 2, wallTop - roofTop + 4, rdd);

@@ -12,7 +12,7 @@ const G = {
   particles: [], trans: null, target: null, night: 0, shake: 0, camOff: { x: 0, y: -14 },
 };
 const Pl = { x: 0, y: 0, dir: 'down', vx: 0, vy: 0, riding: null, dist: 0, frame: 0, kick: 0, moving: false,
-  swing: null, slide: null, climb: null, sleep: null, sit: null, ride: null, blink: 0, blinkT: 2.5, jump: 0, earsT: 0, ice: null,
+  swing: null, slide: null, climb: null, sleep: null, sit: null, ride: null, blink: 0, blinkT: 2.5, jump: 0, earsT: 0, treat: null,
   heart: null, foam: 0 };
 // Things Lina can ride. Pl.riding is the one she is on (or null); a parked
 // one stays where she got off. The scooter lives in the Kita's porch and may
@@ -71,7 +71,8 @@ function init() {
   if (window.ResizeObserver) new ResizeObserver(resize).observe(cv);
   makeClouds();
   G.scenes.out = buildOutdoor();
-  Object.assign(G.scenes, buildInteriors(), buildKita(), buildWiesn());
+  Object.assign(G.scenes, buildInteriors(), buildKita(), buildWiesn(), buildXmas());
+  makeWinter();
   G.scene = G.scenes.out;
   const home = OUT.houses[0];
   Pl.x = home.doorWorldX; Pl.y = OUT.sw1 + 14; Pl.dir = 'down';
@@ -137,6 +138,7 @@ function moveActor(a, dx, dy, hw, slide = false) {
 }
 
 function surfaceAt(x, y) {
+  if (snowAt(G.scene, x, y)) return 'snow';
   if (G.scene.surfaceAt) return G.scene.surfaceAt(x, y);
   if (!G.scene.outdoor) return G.scene.surface || 'wood';
   return inGravel(x, y) ? 'gravel' : 'soft';
@@ -184,6 +186,26 @@ function drawParticles() {
     else { ctx.fillStyle = p.col; ctx.fillRect(Math.round(p.x), Math.round(p.y), p.kind === 'confetti' || p.kind === 'fallleaf' ? 2 : 1, 1); }
   }
   ctx.globalAlpha = 1;
+}
+
+// --------------------------------------------------------------- treats -----
+// Something to eat in Lina's hand: an ice cream, a bag of chestnuts, a
+// chocolate fruit skewer, chips. draw(ctx, x, y, left) draws it standing on
+// her hand at (x, y) with `left` bites still to go; every `every` seconds
+// she takes one, with `sound`.
+function giveTreat(draw, bites, every, sound = 'yum') {
+  Pl.treat = { draw, left: bites, every, t: every, sound };
+}
+function updateTreat(dt) {
+  const tr = Pl.treat;
+  if (!tr || (tr.t -= dt) > 0) return;
+  tr.t = tr.every;
+  if (--tr.left <= 0) { Pl.treat = null; Sound.yum(); burst(Pl.x, Pl.y - 20, 'heart', 2); return; }
+  Sound[tr.sound](); if (tr.sound === 'crunch') burst(Pl.x, Pl.y - 22, 'crumb', 3);
+}
+// An ice cream with its scoops (bottom first), eaten one scoop at a time.
+function giveIce(scoops, sec) {
+  giveTreat((ctx, x, y, left) => drawIceCone(ctx, x, y, scoops.slice(0, left)), scoops.length, sec / scoops.length);
 }
 
 // ---------------------------------------------------------------- bike -----
@@ -434,6 +456,11 @@ function updatePlayer(dt) {
     Pl.vx += (tx - Pl.vx) * Math.min(1, k * dt);
     Pl.vy += (ty - Pl.vy) * Math.min(1, k * dt);
     if (Math.hypot(Pl.vx, Pl.vy) < 2 && mag < 0.1) Pl.vx = Pl.vy = 0;
+  } else if (surfaceAt(Pl.x, Pl.y) === 'ice') {
+    // on the ice she glides: slow to get going, slow to stop
+    const k = Math.min(1, 1.3 * dt);
+    Pl.vx += (mv.x * 72 - Pl.vx) * k; Pl.vy += (mv.y * 72 - Pl.vy) * k;
+    if (Math.hypot(Pl.vx, Pl.vy) < 1.5 && mag < 0.1) Pl.vx = Pl.vy = 0;
   } else {
     Pl.vx = mv.x * 60; Pl.vy = mv.y * 60;
   }
@@ -449,6 +476,8 @@ function updatePlayer(dt) {
   const ox = Pl.x, oy = Pl.y;
   const hit = moveActor(Pl, Pl.vx * dt, Pl.vy * dt, Pl.riding && (Pl.dir === 'left' || Pl.dir === 'right') ? Pl.riding.halfW : 5, !Pl.riding);
   if (Pl.riding) { if (hit.hitX) Pl.vx *= -0.2; if (hit.hitY) Pl.vy *= -0.2; }
+  const onIce = !Pl.riding && surfaceAt(Pl.x, Pl.y) === 'ice';
+  if (onIce) { if (hit.hitX) Pl.vx = 0; if (hit.hitY) Pl.vy = 0; }
   const moved = Math.hypot(Pl.x - ox, Pl.y - oy);
   Pl.dist += moved;
   Pl.moving = moved > 0.05;
@@ -461,8 +490,15 @@ function updatePlayer(dt) {
     Pl.frame = Math.floor(Pl.kick) % 4;
     if (prev !== Pl.frame && Pl.frame === 1) Sound.step(surfaceAt(Pl.x, Pl.y));
   }
+  else if (onIce) Pl.frame = Pl.moving && mag > 0.2 ? [0, 1, 0, 3][Math.floor(Pl.dist / 12) % 4] : 0;
   else Pl.frame = Pl.moving ? Math.floor(Pl.dist / 7) % 4 : 0;
-  if (!Pl.riding && Pl.moving && prev !== Pl.frame && (Pl.frame === 1 || Pl.frame === 3)) Sound.step(surfaceAt(Pl.x, Pl.y));
+  if (!Pl.riding && Pl.moving && prev !== Pl.frame) {
+    const surf = surfaceAt(Pl.x, Pl.y);
+    if (Pl.frame === 1 || Pl.frame === 3) Sound.step(surf);
+    if (surf === 'snow') snowStep(G.scene, Pl.x, Pl.y, Pl.dir, Pl.frame % 2 ? -1 : 1);
+  }
+  // the bike and the scooter leave a tyre track in the snow
+  if (Pl.riding && moved > 0) snowTrack(G.scene, ox, oy, Pl.x, Pl.y);
   if (Pl.riding === bike && speed > 90 && Math.random() < dt * 10 && G.scene.outdoor) {
     burst(Pl.x - Math.sign(Pl.vx) * 10, Pl.y - 1, 'dust', 1);
   }
@@ -471,12 +507,8 @@ function updatePlayer(dt) {
   const loud = !Pl.riding && G.scene.loudAt && G.scene.loudAt(Pl.x, Pl.y);
   Pl.earsT = loud ? 0.25 : Math.max(0, Pl.earsT - dt);
 
-  // eating the ice cream, one scoop after the other
-  if (Pl.ice) {
-    Pl.ice.t -= dt;
-    if (Pl.ice.scoops.length > 1 && Pl.ice.t < 20) { Pl.ice.scoops = Pl.ice.scoops.slice(1); Sound.yum(); }
-    if (Pl.ice.t <= 0) { Pl.ice = null; Sound.yum(); burst(Pl.x, Pl.y - 20, 'heart', 2); }
-  }
+  // eating whatever she has in her hand, one bite after the other
+  updateTreat(dt);
 
   if (Pl.jump > 0) Pl.jump -= dt;
   Pl.blinkT -= dt;
@@ -519,12 +551,14 @@ function updateCat(dt) {
   moveActor(cat, dx / d * sp * dt, dy / d * sp * dt, 4);
   G.scene = saved;
   const moved = Math.hypot(cat.x - ox, cat.y - oy);
+  if (Math.floor((cat.dist + moved) / 3) !== Math.floor(cat.dist / 3) && snowAt(sc, cat.x, cat.y)) snowPaw(sc, cat.x + (Math.floor(cat.dist / 3) % 2 ? 1 : -1), cat.y);
   cat.dist += moved;
   if (moved < 0.01 && !following) { cat.state = 'sit'; cat.t = 1 + Math.random() * 2; }
   if (Math.abs(dx) > 1) cat.face = dx > 0 ? 'right' : 'left';
 }
 
 function updateButterflies(dt) {
+  if (WINTER) return; // no butterflies in the snow
   for (const b of butterflies) {
     b.t += dt;
     const dx = b.tx - b.x, dy = b.ty - b.y, d = Math.hypot(dx, dy);
@@ -540,7 +574,7 @@ function updateButterflies(dt) {
 }
 
 function spawnLeaves(dt) {
-  if (!G.scene.outdoor || Math.random() > dt * 1.6) return;
+  if (WINTER || !G.scene.outdoor || Math.random() > dt * 1.6) return;
   const trees = G.scene.objects.filter(o => o.tree && o.x > G.cam.x - 20 && o.x < G.cam.x + VW + 20 && o.y > G.cam.y && o.y < G.cam.y + VH + 60);
   if (!trees.length) return;
   const t = pick(Math.random, trees);
@@ -553,6 +587,7 @@ function updateWorld(dt) {
   updateCat(dt);
   updateButterflies(dt);
   spawnLeaves(dt);
+  if (WINTER) { updateSnow(dt); updateSnowfall(dt); }
   updateParticles(dt);
   G.scenes.out.update(dt);
   for (const o of G.scene.objects) {
@@ -657,10 +692,10 @@ function drawPlayer() {
     else if (Pl.dir === 'right') drawHeartSide(ctx, X + 3, by, false);
     else if (Pl.dir === 'left') drawHeartSide(ctx, X - 5, by, true);
   }
-  // the ice cream in her hand (the hand from the sprite, in sprite pixels)
-  if (Pl.ice && !Pl.riding && Pl.earsT <= 0 && Pl.dir !== 'up') {
+  // the ice cream (or whatever) in her hand (the hand from the sprite, in sprite pixels)
+  if (Pl.treat && !Pl.riding && Pl.earsT <= 0 && Pl.dir !== 'up') {
     const bob = Pl.frame % 2, hx = { down: 16, right: 10, left: 9 }[Pl.dir];
-    drawIceCone(ctx, Pl.x - 10 + hx, Pl.y - 28 + 21 + bob - z, Pl.ice.scoops);
+    Pl.treat.draw(ctx, Math.round(Pl.x - 10 + hx), Math.round(Pl.y - 28 + 21 + bob - z), Pl.treat.left);
   }
 }
 
@@ -679,6 +714,7 @@ function render() {
   if (G.shake > 0) { cx += Math.round((Math.random() - 0.5) * 4); cy += Math.round((Math.random() - 0.5) * 3); }
   ctx.setTransform(WS, 0, 0, WS, -Math.round(cx * WS), -Math.round(cy * WS));
   ctx.drawImage(sc.ground, 0, 0);
+  if (sc.snow) ctx.drawImage(sc.snow, 0, 0);
 
   // drawables
   const list = [];
@@ -703,7 +739,7 @@ function render() {
   }
 
   // butterflies
-  if (sc === G.scenes.out) for (const b of butterflies) {
+  if (sc === G.scenes.out && !WINTER) for (const b of butterflies) {
     const f = Math.sin(b.t * 22) > 0;
     const x = Math.round(b.x), y = Math.round(b.y);
     ctx.fillStyle = 'rgba(34,22,38,0.25)'; ctx.fillRect(x - 1, y + 14, 3, 1);
@@ -714,6 +750,9 @@ function render() {
   }
 
   drawParticles();
+
+  // dusk: the Christmas market is lit up for the evening
+  if (sc.dusk) { ctx.fillStyle = `rgba(18,22,64,${sc.dusk})`; ctx.fillRect(cx - 2, cy - 2, VW + 4, VH + 4); }
 
   // light
   ctx.globalCompositeOperation = 'lighter';
@@ -747,8 +786,9 @@ function render() {
 
   // colour grading, vignette, fades (screen space, in game pixels)
   ctx.setTransform(WS, 0, 0, WS, 0, 0);
+  if (WINTER && sc.outdoor) drawSnowfall(ctx, cx, cy);
   ctx.globalCompositeOperation = 'soft-light';
-  ctx.fillStyle = sc.outdoor ? 'rgba(255,196,140,0.45)' : 'rgba(255,170,110,0.5)';
+  ctx.fillStyle = sc.outdoor ? (WINTER ? 'rgba(255,214,180,0.32)' : 'rgba(255,196,140,0.45)') : 'rgba(255,170,110,0.5)';
   ctx.fillRect(0, 0, VW, VH);
   ctx.globalCompositeOperation = 'source-over';
   ctx.drawImage(vignette, 0, 0, VW, VH);

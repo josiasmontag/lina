@@ -35,6 +35,7 @@ function makeHouse(o) {
       }
       if (r() < 0.6) { const x = (r() * CW) | 0; R(g, x, y + 2, 2, 1, '#7c8a4a'); } // a little moss
     }
+    if (WINTER) snowRoof(g, r, 0, roofTop, CW, wallTop - 2, rb);
     R(g, 0, roofTop - 4, CW, 5, rd); R(g, 0, roofTop - 4, CW, 1, rl);
     for (let x = 2; x < CW; x += 6) P(g, x, roofTop - 2, rdd);
     R(g, 0, roofTop - 4, 2, wallTop - roofTop + 4, rl); R(g, CW - 2, roofTop - 4, 2, wallTop - roofTop + 4, rdd);
@@ -44,7 +45,7 @@ function makeHouse(o) {
       const dx = OV + Math.round(W * 0.28) - 8, dy = roofTop + 10;
       R(g, dx, dy + 5, 16, 15, o.plaster);
       poly(g, [[dx - 3, dy + 7], [dx + 8, dy - 3], [dx + 19, dy + 7]], rd);
-      poly(g, [[dx - 1, dy + 6], [dx + 8, dy - 1], [dx + 17, dy + 6]], rb);
+      poly(g, [[dx - 1, dy + 6], [dx + 8, dy - 1], [dx + 17, dy + 6]], WINTER ? '#eef3f9' : rb);
       R(g, dx + 4, dy + 9, 8, 9, bm); R(g, dx + 5, dy + 10, 6, 7, '#f3d27a'); R(g, dx + 5, dy + 10, 6, 2, '#f8e4a8');
       R(g, dx + 7, dy + 10, 1, 7, bm); R(g, dx + 5, dy + 13, 6, 1, bm);
     }
@@ -114,7 +115,8 @@ const TREE_PAL = {
 };
 
 function makeTree(seed, palName) {
-  const pal = TREE_PAL[palName];
+  // in winter the autumn trees have lost their orange leaves
+  const pal = TREE_PAL[WINTER && palName === 'autumn' ? 'green' : palName];
   return sprite(48, 60, 24, 58, g => {
     const r = rng(seed);
     R(g, 20, 38, 7, 20, '#6b4a33'); R(g, 25, 38, 2, 20, '#4e3423'); R(g, 20, 40, 1, 18, '#86603f');
