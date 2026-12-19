@@ -13,7 +13,7 @@ const G = {
 };
 const Pl = { x: 0, y: 0, dir: 'down', vx: 0, vy: 0, riding: null, dist: 0, frame: 0, kick: 0, moving: false,
   swing: null, slide: null, climb: null, sleep: null, sit: null, ride: null, blink: 0, blinkT: 2.5, jump: 0, earsT: 0, treat: null,
-  heart: null, foam: 0 };
+  heart: null, foam: 0, roll: null, dizzy: 0 };
 // Things Lina can ride. Pl.riding is the one she is on (or null); a parked
 // one stays where she got off. The scooter lives in the Kita's porch and may
 // go wherever bikes may, and through the Kita's hallway into its garden.
@@ -263,6 +263,77 @@ function updateSlide(dt) {
   }
 }
 
+// --------------------------------------------------------------- rolling ---
+// Lying down on a hill and rolling down it like a log, head to the left.
+// The slope speeds the roll up, the grass at the bottom slows it down, and
+// after a moment lying still on her back the roller is done (rollStep
+// returns true). Lina and the children in the Kita garden roll the same way.
+function startRolling(dir) { return { vy: dir * 30, dist: 0, rest: 0, t: 0 }; }
+function rollStep(a, r, dt) {
+  r.t += dt;
+  if (r.rest > 0) return (r.rest -= dt) <= 0;
+  const h = G.scene.heightAt || (() => 0), z = h(a.x, a.y);
+  const fall = (h(a.x, a.y - 1) - h(a.x, a.y + 1)) / 2; // > 0 where the ground drops towards the front
+  r.vy += fall * 200 * dt;
+  const drag = (z > 0 ? 35 : 120) * dt;
+  if ((Math.abs(r.vy) <= drag && Math.abs(fall) < 0.08) || r.t > 8) { r.vy = 0; r.rest = 0.6; return false; }
+  r.vy = Math.max(-120, Math.min(120, r.vy - Math.sign(r.vy) * drag));
+  const oy = a.y, hit = moveActor(a, 0, r.vy * dt, 6);
+  if (hit.hitY) { r.vy = 0; r.rest = 0.6; }
+  r.dist += a.y - oy;
+  snowRoll(G.scene, a.x, oy, a.y);
+  return false;
+}
+// The rolling body: lying on her back, on her side, on her tummy, on the
+// other side, in turn (walk sprites, turned a quarter to the left).
+const _lying = new Map();
+function lyingSprite(s) {
+  let out = _lying.get(s);
+  if (out) return out;
+  const w = s.c.width, h = s.c.height, [c, g] = makeCanvas(h, w);
+  g.translate(0, w); g.rotate(-Math.PI / 2); g.drawImage(s.c, 0, 0);
+  // anchor at the middle of the body and the bottom of what is drawn, so every turn rests on the ground
+  const d = g.getImageData(0, 0, h, w).data;
+  let x0 = h, x1 = 0, y1 = 0;
+  for (let y = 0; y < w; y++) for (let x = 0; x < h; x++) if (d[(y * h + x) * 4 + 3] > 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  out = { c, ax: Math.round((x0 + x1) / 2), ay: y1 };
+  _lying.set(s, out);
+  return out;
+}
+function rollSprite(set, r) {
+  const turns = [set.down[0], set.left[0], set.up[0], set.right[0]];
+  return lyingSprite(r.rest > 0 ? turns[0] : turns[((Math.floor(r.dist / 5) % 4) + 4) % 4]);
+}
+// A few little stars going round the head of someone who has just rolled.
+function drawDizzy(ctx, x, y) {
+  for (let i = 0; i < 3; i++) {
+    const a = G.t * 5 + i * 2.1, sx = Math.round(x + Math.cos(a) * 7), sy = Math.round(y + Math.sin(a) * 2);
+    ctx.fillStyle = Math.sin(a) > 0 ? '#ffd35a' : '#fff0a0';
+    ctx.fillRect(sx, sy - 1, 1, 3); ctx.fillRect(sx - 1, sy, 3, 1);
+  }
+}
+// Up at the top Lina lies down along the crest and rolls towards the house;
+// on the back of the hill she rolls down the back.
+function startRoll(hill) {
+  let dir = 1;
+  if (hill.heightAt(Pl.x, Pl.y) > hill.top * 0.75) Pl.y = Math.max(Pl.y, hill.cy);
+  else if (Pl.y < hill.cy) dir = -1;
+  Pl.roll = startRolling(dir); Pl.vx = Pl.vy = 0;
+  Sound.wheee();
+}
+function updateRoll(dt) {
+  const r = Pl.roll, turn = Math.floor(r.dist / 10);
+  if (rollStep(Pl, r, dt)) {
+    Pl.roll = null; Pl.dir = 'down'; Pl.dizzy = 1.6;
+    Sound.giggle(1.15); burst(Pl.x, Pl.y - liftAt(Pl.x, Pl.y) - 34, 'star', 3);
+    return;
+  }
+  if (Math.floor(r.dist / 10) !== turn) Sound.step(surfaceAt(Pl.x, Pl.y));
+}
+
+// How high the ground lies under (x, y) in this scene (on a hill), in whole pixels.
+function liftAt(x, y) { return G.scene && G.scene.heightAt ? Math.round(G.scene.heightAt(x, y)) : 0; }
+
 // -------------------------------------------------------------- climbing ---
 // On the jungle gym Lina moves over the front face: u is sideways from its
 // middle, z the height of her feet. Up on top she stands and cheers. Climb
@@ -370,7 +441,7 @@ function updateRide(dt, mv, mag) { if (Pl.ride.obj.rideUpdate) Pl.ride.obj.rideU
 
 // -------------------------------------------------------------- targets ----
 function findTarget() {
-  if (Pl.riding || Pl.swing || Pl.slide || Pl.climb || Pl.sleep || Pl.sit || Pl.ride || G.trans) return null;
+  if (Pl.riding || Pl.swing || Pl.slide || Pl.climb || Pl.sleep || Pl.sit || Pl.ride || Pl.roll || G.trans) return null;
   const [dx, dy] = DIRV[Pl.dir];
   const fx = Pl.x + dx * 10, fy = Pl.y - 3 + dy * 8;
   let best = null, bd = 24;
@@ -429,6 +500,8 @@ function updatePlayer(dt) {
   if (Pl.ride) { updateRide(dt, mv, mag); return; }
   if (Pl.sit) { updateSit(dt, mag); return; }
   if (Pl.slide) { updateSlide(dt); return; }
+  if (Pl.dizzy > 0) Pl.dizzy -= dt;
+  if (Pl.roll) { updateRoll(dt); return; }
   if (Pl.climb) { updateClimb(dt, mv, mag); return; }
   if (Pl.swing) {
     Pl.swing.timer += dt;
@@ -463,6 +536,13 @@ function updatePlayer(dt) {
     if (Math.hypot(Pl.vx, Pl.vy) < 1.5 && mag < 0.1) Pl.vx = Pl.vy = 0;
   } else {
     Pl.vx = mv.x * 60; Pl.vy = mv.y * 60;
+    // up a hill she walks slower, down it a little quicker
+    if (G.scene.heightAt && mag > 0.1) {
+      const ux = mv.x / mag, uy = mv.y / mag, h = G.scene.heightAt;
+      const up = (h(Pl.x + ux, Pl.y + uy) - h(Pl.x - ux, Pl.y - uy)) / 2;
+      const k = up > 0 ? 1 / (1 + up * 0.9) : 1 - up * 0.2;
+      Pl.vx *= k; Pl.vy *= k;
+    }
   }
   speed = Math.hypot(Pl.vx, Pl.vy);
 
@@ -619,7 +699,7 @@ function camFocusOffset() {
   if (Pl.swing) { fx = Pl.swing.obj.x; fy = Pl.swing.obj.y - 20; }
   else if (Pl.sleep) { fx = Pl.sleep.bed.x + 20; fy = Pl.sleep.bed.y - 20; }
   else if (Pl.ride && Pl.ride.obj.focus) [fx, fy] = Pl.ride.obj.focus();
-  else { fx = Pl.x + (Pl.riding ? Pl.vx * 0.35 : 0); fy = Pl.y - 14 + (Pl.riding ? Pl.vy * 0.3 : 0); }
+  else { fx = Pl.x + (Pl.riding ? Pl.vx * 0.35 : 0); fy = Pl.y - 14 - liftAt(Pl.x, Pl.y) + (Pl.riding ? Pl.vy * 0.3 : 0); }
   return [fx - Pl.x, fy - Pl.y];
 }
 function updateCamera(dt, snap = false) {
@@ -663,6 +743,7 @@ function drawLinaSit(ctx, x, y) {
 function drawPlayer() {
   if (Pl.swing || Pl.sleep || Pl.sit || Pl.ride) return;
   if (Pl.slide) { drawSprite(ctx, Pl.slide.spr, Pl.x, Pl.y - 1 - Pl.slide.z); return; }
+  if (Pl.roll) { drawSprite(ctx, rollSprite(SPR.lina, Pl.roll), Pl.x, Pl.y); return; }
   if (Pl.climb) {
     const c = Pl.climb, o = c.obj;
     if (c.top) drawSprite(ctx, SPR.lina.down[Math.sin(G.t * 8) > 0 ? 1 : 3], Pl.x, o.y - CLIMB.h - 3 - (Math.sin(G.t * 8) > 0 ? 1 : 0));
@@ -697,6 +778,7 @@ function drawPlayer() {
     const bob = Pl.frame % 2, hx = { down: 16, right: 10, left: 9 }[Pl.dir];
     Pl.treat.draw(ctx, Math.round(Pl.x - 10 + hx), Math.round(Pl.y - 28 + 21 + bob - z), Pl.treat.left);
   }
+  if (Pl.dizzy > 0) drawDizzy(ctx, Pl.x, Pl.y - z - 33);
 }
 
 function drawCat() {
@@ -720,22 +802,30 @@ function render() {
   const list = [];
   for (const o of sc.objects) list.push(o);
   for (const v of VEHICLES) if (v.scene === sc.id) list.push({ y: v.y, shadow: [v.shadow - 1, v === bike ? 2 : 1], x: v.x, draw() { drawSprite(ctx, SPR[v.kind][v.face], v.x, v.y); } });
-  if (!Pl.swing && !Pl.sleep && !Pl.sit && !Pl.ride) list.push({ y: Pl.y, x: Pl.x, shadow: Pl.riding ? (Pl.dir === 'left' || Pl.dir === 'right' ? [Pl.riding.shadow, 2] : [6, 2]) : [6, 2], draw: drawPlayer });
+  if (!Pl.swing && !Pl.sleep && !Pl.sit && !Pl.ride) list.push({ y: Pl.y, x: Pl.x, shadow: Pl.riding ? (Pl.dir === 'left' || Pl.dir === 'right' ? [Pl.riding.shadow, 2] : [6, 2]) : Pl.roll ? [11, 2] : [6, 2], draw: drawPlayer });
   if (sc === G.scenes.out) list.push({ y: cat.y, x: cat.x, shadow: [6, 1], draw: drawCat });
 
-  // things lying flat on the floor (mats, puddles), then shadows
+  // things lying flat on the floor (mats, puddles), then shadows; whoever
+  // stands on a hill is drawn (with their shadow) as high as the ground there
+  const lift = o => o.x === undefined ? 0 : liftAt(o.x, o.y);
   for (const o of list) if (o.floor) o.floor(ctx);
   for (const o of list) {
+    const l = lift(o);
+    if (l) ctx.translate(0, -l);
     if (o.shadowFn) o.shadowFn(ctx);
     else if (o.shadow) drawShadow(ctx, o.x, o.y, o.shadow[0], o.shadow[1]);
+    if (l) ctx.translate(0, l);
   }
   list.sort((a, b) => a.y - b.y);
   for (const o of list) {
+    const l = lift(o);
+    if (l) ctx.translate(0, -l);
     if (o.draw) o.draw(ctx, G.t);
     else if (o.spr) {
       const hop = o.hop > 0 ? Math.round(Math.sin(Math.PI * o.hop / 0.4) * 4) : 0;
       drawSprite(ctx, o.spr, o.x, o.y - hop);
     }
+    if (l) ctx.translate(0, l);
   }
 
   // butterflies

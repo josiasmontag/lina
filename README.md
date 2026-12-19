@@ -32,8 +32,9 @@ slide, a jungle gym to climb around on and a play ice cream parlour that serves 
 Behind the building site is the kindergarten. Ring the bell and the door buzzes open.
 Park your bike or look at the prams in the porch, sit down on the cloakroom bench in the
 hallway, visit the panda group or go upstairs to the badger group (build a block tower, kick
-the ball, have a nap on a mat), or go out into the garden with its sandpit, water tap, swings
-and climbing frame. The scooter in the porch can be ridden: kick off through the hallway
+the ball, have a nap on a mat), or go out into the garden with its sandpit, water tap, swings,
+climbing frame and a grassy hill. Walk up the hill and press Ⓐ: Lina lies down and rolls all the
+way down, then gets up a bit dizzy. Two children roll down it again and again. The scooter in the porch can be ridden: kick off through the hallway
 into the garden, or out into the street.
 Walk up the side street through the WIESN gate to a little Oktoberfest. Buy a gingerbread
 heart at the Lebkuchen stand and Lina wears it round her neck. Sit down at a beer table and the

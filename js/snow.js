@@ -73,15 +73,23 @@ function buildSnow(sc) {
     d[q] = cr; d[q + 1] = cg; d[q + 2] = cb; d[q + 3] = thick ? 255 : 215;
     if (thick) mask[i] = 1;
   }
+  // a hill keeps its shape under the snow: its shady slopes go a little blue
+  if (sc.groundShade) for (let i = 0; i < W * H; i++) {
+    const f = Math.min(1, 1 - (1 - sc.groundShade[i]) * 0.55), q = i * 4;
+    if (f < 1 && d[q + 3]) { d[q] *= f * f; d[q + 1] *= f ** 1.4; d[q + 2] *= f ** 0.8; }
+  }
   g.putImageData(im, 0, 0);
   const [fresh, fg] = makeCanvas(W, H);
   fg.drawImage(c, 0, 0);
   sc.snow = c; sc.snowG = g; sc.snowFresh = fresh; sc.snowMask = mask; sc.snowT = 0;
 }
 
+// Where the feet of someone standing at (x, y) touch the snow: higher up on a hill.
+const snowY = (sc, x, y) => sc.heightAt ? y - sc.heightAt(x, y) : y;
+
 function snowAt(sc, x, y) {
   if (!sc.snowMask) return false;
-  x = Math.round(x); y = Math.round(y);
+  y = Math.round(snowY(sc, x, y)); x = Math.round(x);
   return x >= 0 && y >= 0 && x < sc.w && y < sc.h && sc.snowMask[y * sc.w + x] === 1;
 }
 
@@ -96,7 +104,7 @@ function snowStamp(sc, fn) {
 // One footprint at a walker's feet; side -1 / 1 is the left or right foot.
 function snowStep(sc, x, y, dir, side, big = false) {
   snowStamp(sc, g => {
-    x = Math.round(x); y = Math.round(y);
+    y = Math.round(snowY(sc, x, y)); x = Math.round(x);
     const across = dir === 'left' || dir === 'right';
     const fx = across ? x : x + side * 2, fy = across ? y + (side > 0 ? 0 : -2) : y - 1;
     if (across) { R(g, fx - 1, fy, big ? 4 : 3, 2, PRINT); R(g, dir === 'right' ? fx + (big ? 2 : 1) : fx - 1, fy, 1, 2, PRINT_DK); }
@@ -105,6 +113,7 @@ function snowStep(sc, x, y, dir, side, big = false) {
 }
 // A bike tyre rolling from (x0, y0) to (x1, y1).
 function snowTrack(sc, x0, y0, x1, y1) {
+  y0 = snowY(sc, x0, y0); y1 = snowY(sc, x1, y1);
   snowStamp(sc, g => {
     const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0))), across = Math.abs(x1 - x0) > Math.abs(y1 - y0);
     for (let k = 0; k <= n; k++) {
@@ -115,7 +124,17 @@ function snowTrack(sc, x0, y0, x1, y1) {
   });
 }
 // A cat's paw: just a dot.
-function snowPaw(sc, x, y) { snowStamp(sc, g => P(g, Math.round(x), Math.round(y), PRINT)); }
+function snowPaw(sc, x, y) { snowStamp(sc, g => P(g, Math.round(x), Math.round(snowY(sc, x, y)), PRINT)); }
+// Someone rolling down a hill flattens a wide strip of snow.
+function snowRoll(sc, x, y0, y1) {
+  snowStamp(sc, g => {
+    x = Math.round(x);
+    for (let y = Math.round(Math.min(y0, y1)); y <= Math.max(y0, y1); y++) {
+      const sy = Math.round(snowY(sc, x, y));
+      R(g, x - 9, sy, 18, 1, (y & 3) ? '#e6edf5' : '#dbe4ef'); P(g, x - 10, sy, PRINT); P(g, x + 9, sy, PRINT);
+    }
+  });
+}
 
 // Falling snow fills old tracks in again, over a couple of minutes.
 function updateSnow(dt) {
