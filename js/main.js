@@ -313,10 +313,11 @@ function drawDizzy(ctx, x, y) {
   }
 }
 // Up at the top Lina lies down along the crest and rolls towards the house;
-// on the back of the hill she rolls down the back.
+// behind the crest (and the tap up there) she rolls down the back.
 function startRoll(hill) {
   let dir = 1;
-  if (hill.heightAt(Pl.x, Pl.y) > hill.top * 0.75) Pl.y = Math.max(Pl.y, hill.cy);
+  if (Pl.y < hill.cy - 12) dir = -1;
+  else if (hill.heightAt(Pl.x, Pl.y) > hill.top * 0.75) Pl.y = Math.max(Pl.y, hill.cy);
   else if (Pl.y < hill.cy) dir = -1;
   Pl.roll = startRolling(dir); Pl.vx = Pl.vy = 0;
   Sound.wheee();
@@ -808,7 +809,12 @@ function render() {
   // things lying flat on the floor (mats, puddles), then shadows; whoever
   // stands on a hill is drawn (with their shadow) as high as the ground there
   const lift = o => o.x === undefined ? 0 : liftAt(o.x, o.y);
-  for (const o of list) if (o.floor) o.floor(ctx);
+  for (const o of list) if (o.floor) {
+    const l = lift(o);
+    if (l) ctx.translate(0, -l);
+    o.floor(ctx);
+    if (l) ctx.translate(0, l);
+  }
   for (const o of list) {
     const l = lift(o);
     if (l) ctx.translate(0, -l);

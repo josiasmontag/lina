@@ -772,7 +772,7 @@ function buildKita() {
 
 // ---- the garden behind the building -------------------------------------------------
 function buildKitaGarden(kid) {
-  const W = 496, H = 240, gx = 164;
+  const W = 560, H = 240, gx = 164;
   const box = { x0: 26, y0: 70, x1: 126, y1: 128 };
   const inBox = (x, y) => x > box.x0 + 3 && x < box.x1 - 3 && y > box.y0 + 3 && y < box.y1 - 1;
   const [c, g] = makeCanvas(W, H);
@@ -799,7 +799,7 @@ function buildKitaGarden(kid) {
   R(g, gx + 2, H - 17, 20, 10, '#9a3a32'); R(g, gx + 3, H - 16, 18, 8, '#b8493e');
   for (let x = gx + 4; x < gx + 20; x += 3) R(g, x, H - 15, 1, 6, '#9a3a32');
   // the hill on the right, with its long side facing the house
-  const hill = makeHill(414, 144, 56, 42, 22);
+  const hill = makeHill(452, 142, 78, 54, 28);
   const groundShade = paintHill(g, W, H, hill);
 
   const sc = {
@@ -837,9 +837,12 @@ function buildKitaGarden(kid) {
   add(obj(46, 90, makeBucket(), { shadow: [6, 1], interact: o => { Sound.dig(); burst(o.x, o.y - 6, 'sand', 10); } }));
   add(kid(0, 106, 94, { dir: 'left', looks: ['left', 'down', 'left'], play: true }));
 
-  // the water tap: water runs for a while and leaves a puddle to splash in
-  add(obj(158, 84, makeTap(), {
-    solid: { x: 152, y: 80, w: 14, h: 4 }, iy: 88, run: 0, pud: 0, tick: 0, splashT: 0,
+  // the water tap, up in the middle of the hill (just behind the top, so there
+  // is room to lie down in front of it): water runs for a while and leaves a
+  // puddle to splash in
+  const tapX = hill.cx - 6, tapY = hill.cy - 8;
+  add(obj(tapX, tapY, makeTap(), {
+    solid: { x: tapX - 6, y: tapY - 4, w: 14, h: 4 }, iy: tapY + 4, run: 0, pud: 0, tick: 0, splashT: 0,
     floor(ctx) {
       if (this.pud <= 0.02) return;
       const cx = this.x + 6, cy = this.y + 9, k = this.pud;
@@ -863,11 +866,11 @@ function buildKitaGarden(kid) {
       if (this.run > 0) {
         this.run -= dt; this.tick -= dt;
         this.pud = Math.min(1, this.pud + dt * 0.3);
-        if (this.tick <= 0) { this.tick = 0.13; Sound.water(); if (Math.random() < 0.5) burst(this.x + 6, this.y + 8, 'drop', 1); }
+        if (this.tick <= 0) { this.tick = 0.13; Sound.water(); if (Math.random() < 0.5) burst(this.x + 6, this.y - liftAt(this.x, this.y) + 8, 'drop', 1); }
       } else this.pud = Math.max(0, this.pud - dt * 0.025);
       this.splashT -= dt;
       if (Pl.moving && this.splashT <= 0 && this.inPuddle(Pl.x, Pl.y)) {
-        this.splashT = 0.28; Sound.splash(); burst(Pl.x, Pl.y - 2, 'drop', 5);
+        this.splashT = 0.28; Sound.splash(); burst(Pl.x, Pl.y - liftAt(Pl.x, Pl.y) - 2, 'drop', 5);
       }
     },
     interact: o => { if (o.run > 0) { o.run = 0; Sound.press(); } else { o.run = 5; Sound.press(); } },
@@ -888,8 +891,8 @@ function buildKitaGarden(kid) {
 
   // up the hill: Ⓐ lies Lina down to roll, and two children roll down again and again
   add(hillSpot(hill));
-  add(hillKid(KID_LOOKS[4], hill, 384, 200));
-  add(hillKid(KID_LOOKS[6], hill, 446, 196));
+  add(hillKid(KID_LOOKS[4], hill, 410, 214));
+  add(hillKid(KID_LOOKS[6], hill, 496, 210));
   return sc;
 }
 
@@ -942,13 +945,14 @@ function paintHill(g, W, H, hill) {
   return shade;
 }
 
-// Lying down to roll: Ⓐ anywhere up on the hill (a child right in front of
-// Lina still gets a hello first). Draws nothing.
+// Lying down to roll: Ⓐ anywhere up on the hill. It counts as a little
+// further away than it is, so the tap or a child right in front of Lina
+// still comes first. Draws nothing.
 function hillSpot(hill) {
   return {
     x: hill.cx, y: hill.cy,
     get ix() { return Pl.x; },
-    get iy() { return hill.heightAt(Pl.x, Pl.y) > 5 ? Pl.y - 3 : -999; },
+    get iy() { return hill.heightAt(Pl.x, Pl.y) > 5 ? Pl.y + 12 : -999; },
     get top() { return Pl.y - liftAt(Pl.x, Pl.y) - 32; },
     interact() { startRoll(hill); },
   };
@@ -976,8 +980,8 @@ function hillKid(look, hill, x, y) {
       // up at the top: lie down, and off she goes
       this.y = Math.max(this.y, hill.cy); this.roll = startRolling(1); this.shadow = [11, 2];
     } else {
-      // up the hill again, to somewhere along the top
-      this.tx = hill.cx + (Math.random() - 0.5) * hill.rx * 0.5; this.ty = hill.cy - 1;
+      // up the hill again, to somewhere along the top beside the tap
+      this.tx = hill.cx + (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * hill.rx * 0.15); this.ty = hill.cy + 1;
       this.state = 'walk'; this.t = 10; this.wait = 0.5 + Math.random();
     }
   };
