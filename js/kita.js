@@ -3,8 +3,8 @@
 // The kindergarten (Kita) behind the building site. Ring the bell and the
 // door buzzes open. Inside: the porch where bikes and prams are parked, the
 // hallway with the cloakroom, the panda group, the stairs up to the badger
-// group, and the garden with a sandpit, a water tap, swings and a climbing
-// frame. Other children play everywhere.
+// group, and the garden with a sandpit, a water tap, swings, a climbing
+// frame and a grassy hill to roll down. Other children play everywhere.
 // ---------------------------------------------------------------------------
 
 const KITA = { cx: 1560, W: 192, obj: null, doorX: 0 };
@@ -78,7 +78,7 @@ function makePerson(S, x, y, o = {}) {
     x, y, kid: !!o.kid, S, dir: o.dir || 'down', mode: o.mode || 'stay', area: o.area, looks: o.looks || [o.dir || 'down'], play: o.play,
     state: 'idle', t: 1 + Math.random() * 3, tx: x, ty: y, dist: 0, moving: false, blink: 0, blinkT: 1 + Math.random() * 3, happy: 0, hop: 0,
     shadow: [h > 32 ? 7 : 6, 2],
-    get top() { return this.y - h; },
+    get top() { return this.y - h - liftAt(this.x, this.y); },
     update(dt) {
       this.blinkT -= dt;
       if (this.blinkT < 0) { this.blink = 0.13; this.blinkT = 2 + Math.random() * 3; }
@@ -772,12 +772,12 @@ function buildKita() {
 
 // ---- the garden behind the building -------------------------------------------------
 function buildKitaGarden(kid) {
-  const W = 352, H = 240, gx = W / 2 - 12;
+  const W = 496, H = 240, gx = 164;
   const box = { x0: 26, y0: 70, x1: 126, y1: 128 };
   const inBox = (x, y) => x > box.x0 + 3 && x < box.x1 - 3 && y > box.y0 + 3 && y < box.y1 - 1;
   const [c, g] = makeCanvas(W, H);
   const r = rng(47);
-  paintLawn(g, W, H, r, 50, 70);
+  paintLawn(g, W, H, r, 70, 100);
   R(g, 0, 0, W, 48, 'rgba(40,70,35,0.35)');
   // the sandpit in a wooden frame
   R(g, box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0 + 3, '#8a5a38');
@@ -798,15 +798,19 @@ function buildKitaGarden(kid) {
   R(g, gx - 3, H - 11, 30, 11, '#2f5f96'); R(g, gx, H - 10, 24, 10, '#8d8781');
   R(g, gx + 2, H - 17, 20, 10, '#9a3a32'); R(g, gx + 3, H - 16, 18, 8, '#b8493e');
   for (let x = gx + 4; x < gx + 20; x += 3) R(g, x, H - 15, 1, 6, '#9a3a32');
+  // the hill on the right, with its long side facing the house
+  const hill = makeHill(414, 144, 56, 42, 22);
+  const groundShade = paintHill(g, W, H, hill);
 
   const sc = {
     id: 'kitaGarten', w: W, h: H, outdoor: true, scooters: true, objects: [], doors: [], ground: c,
     bounds: { x0: 14, y0: 50, x1: W - 14, y1: H + 4 },
     solids: [{ x: 0, y: H - 9, w: gx, h: 9 }, { x: gx + 24, y: H - 9, w: W - gx - 24, h: 9 }],
     surfaceAt: (x, y) => inBox(x, y) ? 'sand' : 'soft',
+    heightAt: hill.heightAt, groundShade,
   };
   sc.doors.push({ x: gx, y: H - 6, w: 24, h: 12, need: 'down', to: 'kitaFlur', at: { x: 180, y: WALL + 14, dir: 'down' } });
-  sc.entry = { x: W / 2, y: H - 20 };
+  sc.entry = { x: gx + 12, y: H - 20 };
   const add = o => { sc.objects.push(o); if (o.solid) sc.solids.push(o.solid); return o; };
 
   // the fence at the back, with trees and bushes behind it
@@ -881,5 +885,110 @@ function buildKitaGarden(kid) {
   const area = { x0: 24, y0: 60, x1: W - 24, y1: H - 22 };
   add(kid(1, 200, 160, { mode: 'wander', area }));
   add(kid(3, 150, 190, { mode: 'wander', area }));
+
+  // up the hill: Ⓐ lies Lina down to roll, and two children roll down again and again
+  add(hillSpot(hill));
+  add(hillKid(KID_LOOKS[4], hill, 384, 200));
+  add(hillKid(KID_LOOKS[6], hill, 446, 196));
   return sc;
+}
+
+// ---- the hill in the garden ---------------------------------------------------
+// A round grassy hill. heightAt(x, y) is how high the ground at (x, y) lies:
+// whoever stands there is drawn that much higher up (see render), and the
+// lawn is painted the same way, every bit of it lifted by its height and
+// shaded by its slope, so it looks like a mound with its long side facing
+// the house.
+function makeHill(cx, cy, rx, ry, top) {
+  return {
+    cx, cy, rx, ry, top,
+    heightAt(x, y) {
+      const q = Math.hypot((x - cx) / rx, (y - cy) / ry);
+      return q >= 1 ? 0 : top * 0.5 * (1 + Math.cos(Math.PI * q));
+    },
+  };
+}
+
+// Paints the hill into the lawn. Returns how much lighter or darker every
+// ground pixel became, so the snow on the hill can be shaded the same way.
+function paintHill(g, W, H, hill) {
+  const { cx, cy, rx, ry, top } = hill, h = hill.heightAt;
+  const im = g.getImageData(0, 0, W, H), d = im.data, src = d.slice();
+  const shade = new Float32Array(W * H).fill(1);
+  const put = (x, y, f, warm = 0) => {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const i = y * W + x, q = i * 4;
+    d[q] = Math.min(255, src[q] * f + warm); d[q + 1] = Math.min(255, src[q + 1] * f + warm * 0.8); d[q + 2] = Math.min(255, src[q + 2] * f * 0.94);
+    shade[i] = f;
+  };
+  // the sun stands high up on the left
+  const L = [-0.6, -0.15, 0.78], LN = Math.hypot(...L), flat = L[2] / LN;
+  for (let x = Math.ceil(cx - rx); x <= cx + rx; x++) {
+    // a shadow along the foot of the hill, on the side facing the house
+    const foot = cy + ry * Math.sqrt(Math.max(0, 1 - ((x - cx) / rx) ** 2));
+    for (let k = 0; k < 3; k++) put(x, Math.round(foot) + k, [0.74, 0.82, 0.9][k]);
+    // the slopes, back to front: nearer ground covers what lies behind it
+    for (let y = cy - ry; y <= cy + ry; y += 0.25) {
+      const z = h(x, y);
+      if (z <= 0) continue;
+      const sx = (h(x + 1, y) - h(x - 1, y)) / 2, sy = (h(x, y + 1) - h(x, y - 1)) / 2;
+      const lit = (-sx * L[0] - sy * L[1] + L[2]) / (LN * Math.hypot(sx, sy, 1));
+      // a few flat bands of light and shade, like the rest of the pixel art
+      const f = Math.max(0.72, Math.min(1.25, 1 + Math.round((lit - flat) * 1.3 / 0.06) * 0.06));
+      put(x, Math.round(y - z), f, z / top > 0.75 ? 8 : z / top > 0.5 ? 4 : 0);
+    }
+  }
+  g.putImageData(im, 0, 0);
+  return shade;
+}
+
+// Lying down to roll: Ⓐ anywhere up on the hill (a child right in front of
+// Lina still gets a hello first). Draws nothing.
+function hillSpot(hill) {
+  return {
+    x: hill.cx, y: hill.cy,
+    get ix() { return Pl.x; },
+    get iy() { return hill.heightAt(Pl.x, Pl.y) > 5 ? Pl.y - 3 : -999; },
+    get top() { return Pl.y - liftAt(Pl.x, Pl.y) - 32; },
+    interact() { startRoll(hill); },
+  };
+}
+
+// A child who climbs up the hill, lies down at the top, rolls all the way
+// down, gets up a bit dizzy and giggling, and goes up again.
+function hillKid(look, hill, x, y) {
+  const p = makeKid(look, x, y, { dir: 'up' });
+  const walk = p.update, stand = p.draw, greet = p.interact;
+  Object.assign(p, { roll: null, dizzy: 0, wait: 1 + Math.random() * 4 });
+  p.update = function (dt) {
+    if (this.roll) {
+      if (rollStep(this, this.roll, dt)) {
+        this.roll = null; this.shadow = [6, 2]; this.dir = 'down';
+        this.dizzy = 1.6; this.hop = 0.4; this.wait = 2 + Math.random() * 4;
+        Sound.giggle(1.05 + Math.random() * 0.3);
+      }
+      return;
+    }
+    if (this.dizzy > 0) this.dizzy -= dt;
+    walk.call(this, dt);
+    if (this.state === 'walk' || this.happy > 0 || (this.wait -= dt) > 0) return;
+    if (hill.heightAt(this.x, this.y) > hill.top * 0.75) {
+      // up at the top: lie down, and off she goes
+      this.y = Math.max(this.y, hill.cy); this.roll = startRolling(1); this.shadow = [11, 2];
+    } else {
+      // up the hill again, to somewhere along the top
+      this.tx = hill.cx + (Math.random() - 0.5) * hill.rx * 0.5; this.ty = hill.cy - 1;
+      this.state = 'walk'; this.t = 10; this.wait = 0.5 + Math.random();
+    }
+  };
+  p.draw = function (ctx) {
+    if (this.roll) { drawSprite(ctx, rollSprite(this.S.walk, this.roll), this.x, this.y); return; }
+    stand.call(this, ctx);
+    if (this.dizzy > 0) drawDizzy(ctx, this.x, this.y - 33);
+  };
+  p.interact = function (q) {
+    if (q.roll) { Sound.giggle(1.3); return; }
+    greet.call(this, q);
+  };
+  return p;
 }
