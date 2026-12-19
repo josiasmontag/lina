@@ -155,7 +155,8 @@ function snowCapped(s) {
     d[q] = r; d[q + 1] = gg; d[q + 2] = b;
   }
   g.putImageData(im, 0, 0);
-  out = { c, ax: s.ax, ay: s.ay };
+  // keep whatever else the sprite carries (the Kita's door and bell)
+  out = Object.assign({}, s, { c });
   _snowCapped.set(s, out);
   return out;
 }
